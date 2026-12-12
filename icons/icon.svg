@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="20%" r="90%"><stop offset="0" stop-color="#3a1a86"/><stop offset="1" stop-color="#140d33"/></radialGradient>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff3df2"/><stop offset="1" stop-color="#3df2ff"/></linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="0" fill="url(#bg)"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#ffffff" stroke-opacity=".4" stroke-width="14"/>
+  <line x1="76" y1="256" x2="436" y2="256" stroke="#ffffff" stroke-opacity=".22" stroke-width="10"/>
+  <line x1="256" y1="76" x2="256" y2="436" stroke="#ffffff" stroke-opacity=".22" stroke-width="10"/>
+  <line x1="256" y1="256" x2="362" y2="362" stroke="url(#g)" stroke-width="22" stroke-linecap="round"/>
+  <circle cx="362" cy="362" r="30" fill="#ffd23f"/>
+  <rect x="104" y="110" width="120" height="64" rx="16" fill="#ff9f1c"/>
+  <rect x="290" y="128" width="96" height="52" rx="14" fill="#22c7ff"/>
+  <rect x="120" y="318" width="84" height="46" rx="12" fill="#b46bff"/>
+  <text x="164" y="155" font-family="Arial Rounded MT Bold, Arial, sans-serif" font-weight="900" font-size="40" fill="#fff" text-anchor="middle">tan</text>
+  <text x="338" y="166" font-family="Arial Rounded MT Bold, Arial, sans-serif" font-weight="900" font-size="38" fill="#fff" text-anchor="middle">π</text>
+  <text x="162" y="352" font-family="Arial Rounded MT Bold, Arial, sans-serif" font-weight="900" font-size="34" fill="#fff" text-anchor="middle">°</text>
+</svg>
