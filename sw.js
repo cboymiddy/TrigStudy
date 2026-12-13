@@ -1,5 +1,5 @@
 /* Offline support: cache the app shell, serve cache-first, refresh in background. */
-const CACHE = 'trigblast-v1';
+const CACHE = 'trigblast-v2';
 const ASSETS = ['./', 'index.html', 'css/style.css', 'js/trig.js', 'js/app.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 

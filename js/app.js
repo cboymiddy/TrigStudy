@@ -23,7 +23,7 @@
   const KEY = 'trigblast.v1';
   const defaults = () => ({
     xp: 0, items: {},
-    best: { arcade: 0, speed: 0, speedTimeline: null },
+    best: { arcade: 0, speed: 0, speedTimeline: null, topics: {} },
     speedHistory: [],
     streak: { count: 0, last: null },
     daily: { date: null, count: 0 },
@@ -270,6 +270,29 @@
     return out;
   }
 
+  // ---------- Topic sections: memorize one problem type at a time ----------
+  const TOPICS = [
+    { id: 'sin', label: 'sin', name: 'Sine', sub: 'exact values of sin', tile: 'values', grad: 'linear-gradient(160deg,#4fd6ff,#1898d6)', filter: (p) => p.fn === 'sin', ids: (d) => [`sin|${d}|deg`, `sin|${d}|rad`] },
+    { id: 'cos', label: 'cos', name: 'Cosine', sub: 'exact values of cos', tile: 'values', grad: 'linear-gradient(160deg,#5ef09a,#1fa95a)', filter: (p) => p.fn === 'cos', ids: (d) => [`cos|${d}|deg`, `cos|${d}|rad`] },
+    { id: 'tan', label: 'tan', name: 'Tangent', sub: 'exact values of tan', tile: 'values', grad: 'linear-gradient(160deg,#ffb54f,#f0700f)', filter: (p) => p.fn === 'tan', ids: (d) => [`tan|${d}|deg`, `tan|${d}|rad`] },
+    { id: 'angles', label: 'Angles', name: 'Angles', sub: 'degrees → radians', tile: '° → rad', grad: 'linear-gradient(160deg,#c58cff,#8a3dff)', filter: (p) => p.kind === 'd2r', ids: (d) => [`d2r|${d}`] },
+    { id: 'degrees', label: 'Degrees', name: 'Degrees', sub: 'radians → degrees', tile: 'rad → °', grad: 'linear-gradient(160deg,#ff8ad8,#c42d9e)', filter: (p) => p.kind === 'r2d', ids: (d) => [`r2d|${d}`] },
+  ];
+  const topicById = (id) => TOPICS.find((t) => t.id === id);
+  const topicPool = (id) => ALL.filter(topicById(id).filter);
+  /** All 17 angles in order around the circle (0° → 360°) for one topic */
+  function orderedDeck(id) {
+    return T.ANGLES.map((deg) => withUid(
+      id === 'angles' ? T.makeProblem('d2r', deg)
+        : id === 'degrees' ? T.makeProblem('r2d', deg)
+          : T.makeProblem('trig', deg, id, Math.random() < 0.5 ? 'deg' : 'rad')));
+  }
+  function topicProgress(t) {
+    let solid = 0, seen = 0;
+    T.ANGLES.forEach((d) => { const m = masteryValue(agg(t.ids(d))); if (m !== null) { seen++; if (m >= 0.85) solid++; } });
+    return { solid, seen, total: T.ANGLES.length };
+  }
+
   // =====================================================================
   // Recording answers
   // =====================================================================
@@ -306,6 +329,7 @@
     if (id === 'drillSetup') renderFoci();
     if (id === 'learn') renderLearn();
     if (id === 'progress') renderProgress();
+    if (id === 'topic') renderTopic();
     const scr = $('#' + id); if (scr) scr.scrollTop = 0;
   }
 
@@ -320,6 +344,11 @@
     $('#goalRing').style.strokeDashoffset = 113.1 * (1 - clamp(today / DAILY_GOAL, 0, 1));
     $('#bestArcade').textContent = DB.best.arcade ? 'BEST ' + DB.best.arcade.toLocaleString() : '';
     $('#bestSpeed').textContent = DB.best.speed ? 'BEST ' + DB.best.speed : '';
+    $('#topicTiles').innerHTML = TOPICS.map((t) => {
+      const pr = topicProgress(t);
+      return `<button class="ttile" data-topic="${t.id}" style="background:${t.grad}"><b>${t.label}</b><small>${t.tile}</small>
+        <span class="tbar"><i style="width:${pct(pr.solid, pr.total)}%"></i></span><em>${pr.solid}/${pr.total}</em></button>`;
+    }).join('');
   }
 
   // =====================================================================
@@ -477,13 +506,13 @@
     $('.meter').classList.toggle('combo', mode === 'arcade');
 
     if (mode === 'arcade') {
-      Object.assign(G, { stack: [], els: new Map(), level: 1, blasts: 0, spawnT: 0, interval: 6500, freezeUntil: 0, feverUntil: 0, power: { freeze: 1, bomb: 1 }, retry: [], spawns: 0 });
+      Object.assign(G, { stack: [], els: new Map(), level: 1, blasts: 0, spawnT: 0, interval: 6500, freezeUntil: 0, feverUntil: 0, power: { freeze: 1, bomb: 1 }, retry: [], spawns: 0, pool: opts.topic ? topicPool(opts.topic) : ALL });
       $('#fb').innerHTML = '<span class="muted">Answer the glowing block. Don\'t let the stack hit the dashed line!</span>';
     } else if (mode === 'speed') {
       Object.assign(G, { deck: speedDeck(), idx: 0, limit: 300000, timeline: [], ghost: DB.best.speedTimeline, sheet: [] });
       $('#fb').innerHTML = '<span class="muted">Same mix as the real test. Skipping is allowed — just like on paper.</span>';
     } else {
-      const deck = opts.deck ? opts.deck.map(withUid) : drillDeck(focusPool(opts.foci || ['all']));
+      const deck = opts.deck ? opts.deck.map(withUid) : opts.topic ? drillDeck(topicPool(opts.topic)) : drillDeck(focusPool(opts.foci || ['all']));
       Object.assign(G, { deck, idx: 0, streak: 0, firstTry: new Set(), retried: new Set() });
       $('#fb').innerHTML = '<span class="muted">No clock pressure — aim for under 3 seconds each.</span>';
     }
@@ -570,7 +599,7 @@
     const due = G.retry.findIndex((r) => r.due <= G.spawns);
     if (due >= 0) return withUid(G.retry.splice(due, 1)[0].p);
     const inStack = G.stack.map((b) => b.id);
-    const p = pickWeighted(ALL, G.recent.slice(-8).concat(inStack));
+    const p = pickWeighted(G.pool, G.recent.slice(-8).concat(inStack));
     G.recent.push(p.id);
     return withUid(p);
   }
@@ -777,7 +806,7 @@
     const midEl = $('#hudMid'), rightEl = $('#hudRight');
     const mid = { set innerHTML(h) { setHTML(midEl, h); } }, right = { set innerHTML(h) { setHTML(rightEl, h); } };
     if (G.mode === 'arcade') {
-      mid.innerHTML = `<span class="big">${G.score.toLocaleString()}</span><span class="sm">LEVEL ${G.level}${G.feverUntil ? ' · 🌈 FEVER' : ''}</span>`;
+      mid.innerHTML = `<span class="big">${G.score.toLocaleString()}</span><span class="sm">LEVEL ${G.level}${G.opts.topic ? ' · ' + topicById(G.opts.topic).label.toUpperCase() + ' ONLY' : ''}${G.feverUntil ? ' · 🌈 FEVER' : ''}</span>`;
       right.innerHTML = `<span class="pill ${G.combo >= 4 ? 'good' : ''}">×${G.combo}</span>
         <button class="pill pw" data-pw="freeze" ${G.power.freeze ? '' : 'disabled'}>❄️<sup>${G.power.freeze}</sup></button>
         <button class="pill pw" data-pw="bomb" ${G.power.bomb ? '' : 'disabled'}>💣<sup>${G.power.bomb}</sup></button>`;
@@ -792,7 +821,7 @@
       mid.innerHTML = `<span class="big" style="${left < 30000 ? 'color:var(--bad)' : ''}">${fmtTime(left)}</span><span class="sm">${G.idx} ANSWERED</span>`;
       right.innerHTML = `${ghost}<span class="pill good">✓ ${G.correct}</span>`;
     } else {
-      mid.innerHTML = `<span class="big">${Math.min(G.idx, G.deck.length)}/${G.deck.length}</span><span class="sm">FOCUS DRILL</span>`;
+      mid.innerHTML = `<span class="big">${Math.min(G.idx, G.deck.length)}/${G.deck.length}</span><span class="sm">${G.opts.topic ? topicById(G.opts.topic).name.toUpperCase() : 'FOCUS DRILL'}</span>`;
       right.innerHTML = `<span class="pill ${G.streak >= 3 ? 'good' : ''}">🔥 ${G.streak}</span>`;
     }
   }
@@ -807,7 +836,7 @@
       <button class="cta" id="resumeBtn">Resume</button><button class="cta ghost" id="restartBtn">Restart</button><button class="cta ghost" id="quitBtn">Quit to menu</button>`;
     $('#resumeBtn').onclick = () => { ov.classList.add('hidden'); G.paused = false; G.last = performance.now(); };
     $('#restartBtn').onclick = () => { ov.classList.add('hidden'); const { mode, opts } = G; G.over = true; startGame(mode, opts); };
-    $('#quitBtn').onclick = () => { ov.classList.add('hidden'); G.over = true; document.body.classList.remove('fever'); save(); show('home'); };
+    $('#quitBtn').onclick = () => { ov.classList.add('hidden'); G.over = true; document.body.classList.remove('fever'); save(); if (G.opts.topic) openTopic(G.opts.topic); else show('home'); };
   }
 
   function gameOver(reason) {
@@ -836,10 +865,13 @@
     let xp = 0, head = '', newBest = false, extra = '', details = '';
     if (G.mode === 'arcade') {
       xp = G.correct * 10 + Math.round(G.score / 500);
-      newBest = G.score > DB.best.arcade && G.score > 0;
-      if (newBest) DB.best.arcade = G.score;
+      const tk = G.opts.topic;
+      const prevBest = tk ? (DB.best.topics[tk] || 0) : DB.best.arcade;
+      newBest = G.score > prevBest && G.score > 0;
+      if (newBest) { if (tk) DB.best.topics[tk] = G.score; else DB.best.arcade = G.score; }
+      const bestNow = Math.max(prevBest, G.score);
       award('first'); if (G.score >= 20000) award('blast20k');
-      head = `<div class="title">${reason || 'Game over'}</div><div class="score">${G.score.toLocaleString()}</div><div class="unit">points</div>${newBest ? '<div class="newbest">★ NEW BEST ★</div>' : `<div class="unit">best ${DB.best.arcade.toLocaleString()}</div>`}`;
+      head = `<div class="title">${reason || 'Game over'}</div><div class="score">${G.score.toLocaleString()}</div><div class="unit">points</div>${newBest ? '<div class="newbest">★ NEW BEST ★</div>' : `<div class="unit">best ${bestNow.toLocaleString()}${tk ? ' · ' + topicById(tk).label + ' only' : ''}</div>`}`;
       extra = statGrid([[G.blasts, 'blasts'], [pct(G.correct, answered.length) + '%', 'accuracy'], ['×' + G.maxCombo, 'max combo'], [G.level, 'level'], [secs(avgMs), 'avg time'], [G.wrong, 'misses']]);
     } else if (G.mode === 'speed') {
       xp = G.correct * 10;
@@ -881,7 +913,7 @@
         <div class="xpbar"><i id="resXp" style="width:${lvlUp ? 0 : pct(before.into, before.need)}%"></i></div></div>
       <div class="btnrow">
         <button class="cta" id="againBtn">Play again</button>
-        <button class="cta ghost" id="homeBtn">Menu</button>
+        <button class="cta ghost" id="homeBtn">${G.opts.topic ? '‹ ' + topicById(G.opts.topic).label : 'Menu'}</button>
       </div>
       ${uniqMiss.length ? `<button class="cta ghost" id="drillMissBtn" style="margin-top:0">🎯 Drill my ${uniqMiss.length} miss${uniqMiss.length > 1 ? 'es' : ''}</button>` : ''}
       ${details}
@@ -894,7 +926,7 @@
 
     const { mode, opts } = G;
     $('#againBtn').onclick = () => startGame(mode, opts);
-    $('#homeBtn').onclick = () => show('home');
+    $('#homeBtn').onclick = () => (opts.topic ? openTopic(opts.topic) : show('home'));
     const dm = $('#drillMissBtn');
     if (dm) dm.onclick = () => {
       const base = uniqMiss.map((l) => T.fromId(l.p.id));
@@ -1003,12 +1035,67 @@
   }
 
   // =====================================================================
+  // Topic section screen
+  // =====================================================================
+  let curTopic = 'sin', coverOn = false;
+  function openTopic(id) { curTopic = id; coverOn = false; show('topic'); }
+  function topicTrick(id) {
+    const F = T.frac, M = T.magHTML, R = T.radHTML;
+    switch (id) {
+      case 'sin': return `Count up from √0 to √4, all over 2:<br>sin 0°, 30°, 45°, 60°, 90° = ${F(T.rt(0), 2)}, ${F(T.rt(1), 2)}, ${F(T.rt(2), 2)}, ${F(T.rt(3), 2)}, ${F(T.rt(4), 2)}<br>= 0, ${M('1/2')}, ${M('√2/2')}, ${M('√3/2')}, 1<br>sin is the <b>y</b>-coordinate: <b>+</b> above the x-axis (Q I, II), <b>−</b> below it (Q III, IV).`;
+      case 'cos': return `Same ladder, backwards:<br>cos 0°, 30°, 45°, 60°, 90° = 1, ${M('√3/2')}, ${M('√2/2')}, ${M('1/2')}, 0<br>cos is the <b>x</b>-coordinate: <b>+</b> on the right (Q I, IV), <b>−</b> on the left (Q II, III).`;
+      case 'tan': return `tan = sin ÷ cos. The ladder for 0°, 30°, 45°, 60°, 90°:<br>0, ${M('√3/3')}, 1, ${M('√3')}, undefined<br><b>+</b> in Q I and Q III (sin and cos have the same sign), <b>−</b> in Q II and Q IV.<br>Undefined at 90° and 270° (cos = 0). Zero at 0°, 180°, 360°.`;
+      case 'angles': return `Find the slice: 30° = ${R(30)}, 45° = ${R(45)}, 60° = ${R(60)}, 90° = ${R(90)}, 180° = π.<br>Then count slices: 210° = 7 × 30° → ${R(210)} &nbsp;·&nbsp; 315° = 7 × 45° → ${R(315)}<br>Multiples of 30° only → /6 · of 45° → /4 · of 60° → /3. Always simplify!`;
+      default: return `The denominator names the slice: /6 = 30° · /4 = 45° · /3 = 60° · /2 = 90° · π alone = 180°.<br>Multiply by the numerator: ${R(330)} = 11 × 30° = 330° &nbsp;·&nbsp; ${R(225)} = 5 × 45° = 225°<br>Formula: replace π with 180° and simplify.`;
+    }
+  }
+  function renderTopic() {
+    const t = topicById(curTopic);
+    const pr = topicProgress(t);
+    const best = DB.best.topics[t.id] || 0;
+    $('#topicTitle').textContent = t.name;
+    const strip = T.ANGLES.map((d) => { const col = masteryColor(agg(t.ids(d))); return `<span class="c" title="${d}°" ${col ? `style="background:${col}"` : ''}></span>`; }).join('');
+    const conv = t.id === 'angles' || t.id === 'degrees';
+    const head = t.id === 'degrees' ? '<th>Q</th><th>radians</th><th>degrees</th>'
+      : t.id === 'angles' ? '<th>Q</th><th>degrees</th><th>radians</th>'
+        : `<th>Q</th><th>deg</th><th>rad</th><th>${t.label}</th>`;
+    const rows = T.ANGLES.map((d) => {
+      const q = T.quadrant(d);
+      const qc = `<td class="qt">${q ? T.QNAME[q] : '—'}</td>`;
+      let cells, ans;
+      if (t.id === 'angles') { cells = `<td>${d}°</td>`; ans = T.radHTML(d); }
+      else if (t.id === 'degrees') { cells = `<td>${T.radHTML(d)}</td>`; ans = d + '°'; }
+      else { cells = `<td>${d}°</td><td>${T.radHTML(d)}</td>`; ans = T.valueHTML(T.value(t.id, d)).replace('undefined', 'undef.'); }
+      return `<tr class="${d > 180 && d < 360 ? 'q34' : ''}">${qc}${cells}<td class="ans ${coverOn ? 'cov' : ''}"><span>${ans}</span></td></tr>`;
+    }).join('');
+    $('#topicBody').innerHTML = `
+      <div class="thead" style="background:${t.grad}">
+        <div class="tbig">${conv ? (t.id === 'angles' ? '° → rad' : 'rad → °') : `<span class="fn">${t.label}</span>θ`}</div>
+        <div class="tsub">${t.sub}</div>
+        <div class="tprog"><b>${pr.solid}/${pr.total}</b> angles memorized${best ? ` · Blast best ${best.toLocaleString()}` : ''}</div>
+        <div class="tstrip">${strip}</div><div class="tstrip-l"><span>0°</span><span>180°</span><span>360°</span></div>
+      </div>
+      <button class="cta tbtn" data-tstart="drill">🎯 Practice<small>20 questions · your weakest angles come up most</small></button>
+      <button class="cta ghost tbtn" data-tstart="order">🔁 Around the circle<small>all 17 angles in order, 0° → 360°</small></button>
+      <button class="cta ghost tbtn" data-tstart="arcade">💥 Blast · ${t.label} only<small>the arcade game with just this topic</small></button>
+      <div class="tip"><h4>💡 Memory trick</h4>${topicTrick(t.id)}</div>
+      <div class="tip"><div class="memhead"><h4>📋 Cheat sheet</h4><button class="coverbtn ${coverOn ? 'on' : ''}" id="coverBtn">${coverOn ? 'Show all' : 'Cover answers'}</button></div>
+        <p class="hint" style="margin:4px 0 0">${coverOn ? 'Say each answer out loud, then tap the box to check.' : 'Study the table, then cover the answers to test yourself.'}</p>
+        <table class="ref mem"><tr>${head}</tr>${rows}</table></div>
+      <div style="height:16px"></div>`;
+  }
+
+  // =====================================================================
   // Progress screen
   // =====================================================================
-  function masteryColor(cell) {
-    if (!cell) return '';
+  function masteryValue(cell) {
+    if (!cell) return null;
     const { n, c, t } = cell;
-    const m = (c / (n + 0.5)) * (t <= 3000 ? 1 : t <= 5000 ? 0.85 : 0.65);
+    return (c / (n + 0.5)) * (t <= 3000 ? 1 : t <= 5000 ? 0.85 : 0.65);
+  }
+  function masteryColor(cell) {
+    const m = masteryValue(cell);
+    if (m === null) return '';
     return m >= 0.85 ? '#3ee07f' : m >= 0.65 ? '#c6e94a' : m >= 0.4 ? '#ffb238' : '#ff4d6d';
   }
   function agg(ids) {
@@ -1053,6 +1140,19 @@
       if (go) { Sound.init(); Sound.click(); show(go.dataset.go); return; }
       const st = e.target.closest('[data-start]');
       if (st) { startGame(st.dataset.start); return; }
+      const tp = e.target.closest('[data-topic]');
+      if (tp) { Sound.init(); Sound.click(); openTopic(tp.dataset.topic); return; }
+      const ts = e.target.closest('[data-tstart]');
+      if (ts) {
+        const k = ts.dataset.tstart;
+        if (k === 'arcade') startGame('arcade', { topic: curTopic });
+        else if (k === 'order') startGame('drill', { topic: curTopic, deck: orderedDeck(curTopic) });
+        else startGame('drill', { topic: curTopic });
+        return;
+      }
+      if (e.target.closest('#coverBtn')) { coverOn = !coverOn; Sound.click(); renderTopic(); return; }
+      const cov = e.target.closest('td.cov');
+      if (cov) { cov.classList.toggle('rev'); Sound.click(); return; }
       const f = e.target.closest('[data-f]');
       if (f) { const id = f.dataset.f; selectedFoci.has(id) ? selectedFoci.delete(id) : selectedFoci.add(id); Sound.click(); renderFoci(); return; }
       const th = e.target.closest('[data-theme]');
@@ -1101,7 +1201,11 @@
     addEventListener('resize', () => { if (G && G.mode === 'arcade' && !G.over) layoutStack(); });
 
     if ('serviceWorker' in navigator && location.protocol === 'https:') {
+      const hadController = !!navigator.serviceWorker.controller;
       navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (hadController && !(G && !G.over)) location.reload();
+      });
     }
   }
   init();

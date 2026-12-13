@@ -60,6 +60,8 @@
           <span class="m-ico">🎯</span>
           <span class="m-txt"><b>Focus Drills</b><small>Tangent · Conversions · Q III &amp; IV · Weak spots</small></span>
         </button>
+        <div class="topics-t">Memorize one at a time</div>
+        <div class="topics" id="topicTiles"></div>
         <div class="mode-row">
           <button class="mode small" data-go="learn"><span class="m-ico">🧭</span><b>Unit Circle</b></button>
           <button class="mode small" data-go="progress"><span class="m-ico">📈</span><b>Progress</b></button>
@@ -100,6 +102,12 @@
       <div class="uc-wrap" id="ucWrap"></div>
       <div class="uc-info" id="ucInfo">Tap any point on the circle.</div>
       <div id="tips"></div>
+    </section>
+
+    <!-- ============ TOPIC SECTION ============ -->
+    <section id="topic" class="screen scroll">
+      <div class="subbar"><button class="back" data-go="home">‹</button><h2 id="topicTitle"></h2><span></span></div>
+      <div id="topicBody"></div>
     </section>
 
     <!-- ============ PROGRESS ============ -->
